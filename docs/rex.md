@@ -52,7 +52,7 @@ bash install-rex.sh --doctor
 
 ## What the fixture tests do not prove
 
-`tests/test_rex.py` stubs `curl`, `sh`, `sudo`, `systemctl`, and `rex`. It does not prove live downloads from `pkgs.superlogical.com`, native `apt`/`dnf`/`pacman`/`apk` package installation, or a live systemd user unit surviving reboot. On a real Linux host, still verify `rex --version`, `rex config check`, and `rex server status` (or `systemctl --user status`) after setup.
+`tests/test_rex.py` stubs `curl`, `sh`, `sudo`, `systemctl`, and `rex`. It does not prove live downloads from `pkgs.superlogical.com`, native `apt`/`dnf`/`pacman`/`apk` package installation, or a live systemd user unit surviving reboot. On a real Linux host, still verify `rex version`, `rex config check`, and `rex server status` (or `systemctl --user status`) after setup.
 
 ## Removal
 
