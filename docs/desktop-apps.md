@@ -6,7 +6,7 @@ Desktop Macs install FreeTube from the official pinned disk image in the shared 
 
 ## When it installs
 
-`bash bootstrap.sh` copies `install-desktop-apps.sh`, `install-easyeffects.sh`, `install-brave.sh`, and `brave.json` to `~/.local/lib/groundwork-linux/` and writes `home/run_after_33-groundwork-linux-desktop-apps.sh` into the local engine checkout. `brave.json` is copied from the `core` submodule, groundwork-core. That hook path is listed in the checkout's `.git/info/exclude`, so `git status` in the engine stays clean. `chezmoi apply` runs the hook. `update-all` and `groundwork-update` both apply the engine, so both run the hook. The hook runs FreeTube, EasyEffects, and Brave. A missing helper skips only that app.
+`bash bootstrap.sh` copies `install-desktop-apps.sh`, `install-easyeffects.sh`, `install-brave.sh`, `install-rex.sh`, and `brave.json` to `~/.local/lib/groundwork-linux/` and writes `home/run_after_33-groundwork-linux-desktop-apps.sh` into the local engine checkout. `brave.json` is copied from the `core` submodule, groundwork-core. That hook path is listed in the checkout's `.git/info/exclude`, so `git status` in the engine stays clean. `chezmoi apply` runs the hook. `update-all` and `groundwork-update` both apply the engine, so both run the hook. The hook runs FreeTube, EasyEffects, Brave, and Rex (see [Rex on Linux](rex.md)). A missing helper skips only that app.
 
 `update-all` sets `GROUNDWORK_UPDATE_SCOPE=maintenance`. The hook installs FreeTube when it is missing and updates that Flatpak when it is present. It does the same for the EasyEffects user Flatpak. `groundwork-update` sets `GROUNDWORK_UPDATE_SCOPE=configuration`. The hook installs those Flatpaks when they are missing and leaves an existing install unchanged.
 

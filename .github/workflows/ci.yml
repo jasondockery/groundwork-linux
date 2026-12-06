@@ -21,5 +21,6 @@ jobs:
       - run: bash -n install-desktop-apps.sh
       - run: bash -n install-easyeffects.sh
       - run: bash -n install-brave.sh
+      - run: bash -n install-rex.sh
       - run: bash -n engine-hooks/run_after_33-groundwork-linux-desktop-apps.sh
       - run: python3 -B -m unittest discover -s tests -v
