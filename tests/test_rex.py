@@ -65,7 +65,7 @@ elif name == 'curl':
         ]
         out.write_text('\\n'.join(script_lines) + '\\n')
 elif name == 'rex':
-    if args == ['--version']:
+    if args == ['version']:
         print('rex 0.4.0')
     elif args == ['config', 'check']:
         raise SystemExit(1 if os.environ.get('FIXTURE_CONFIG_CHECK_FAIL') == '1' else 0)

@@ -120,7 +120,7 @@ run_doctor() {
     echo "Groundwork: rex is not installed (not found on PATH or in ~/.local/bin)." >&2
     return 1
   fi
-  version="$("$rex_bin" --version 2>&1 | head -n 1 || true)"
+  version="$("$rex_bin" version 2>&1 | head -n 1 || true)"
   echo "Groundwork: rex found at ${rex_bin}${version:+ (${version})}."
 
   config_file="$(config_file_path)"
