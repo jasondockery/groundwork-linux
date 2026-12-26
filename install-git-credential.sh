@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Configure or verify owner-routed GitHub HTTPS credentials on non-Omarchy Linux.
-# Delegates setup to groundwork-core's git-credential/setup-github-https.sh and
-# read-only verification to git-credential/check-github-https.sh; does not copy
-# core's credential logic and never writes SSH-to-HTTPS insteadOf rewrites.
+# Configure or verify owner-routed GitHub HTTPS credentials and the owner-routed
+# gh CLI wrapper (~/.local/bin/gh) on non-Omarchy Linux.
+# Delegates setup to groundwork-core's git-credential/setup-github-https.sh
+# (with --install-gh-wrapper ~/.local/bin) and read-only verification to
+# git-credential/check-github-https.sh plus a gh wrapper PATH check; does not
+# copy core's credential logic and never writes SSH-to-HTTPS insteadOf rewrites.
 #
 # When invoked without --map, reads ~/.config/groundwork/github-https-accounts.conf
 # (overlaying jasondockery=jasondockery, trimming whitespace around '=', with
@@ -23,14 +25,16 @@ DEFAULT_OWNER_MAP="jasondockery=jasondockery"
 
 usage() {
   echo "Usage: $0 [--map OWNER=ACCOUNT]... [--doctor | --verify] [--root DIR]..."
-  echo "Configure owner-routed GitHub HTTPS credentials via groundwork-core."
+  echo "Configure owner-routed GitHub HTTPS credentials and the ~/.local/bin/gh"
+  echo "wrapper via groundwork-core."
   echo "Without --map, reads ~/.config/groundwork/github-https-accounts.conf"
   echo "(overlaying ${DEFAULT_OWNER_MAP}), else keeps existing mappings in"
   echo "github-https.gitconfig, else defaults to ${DEFAULT_OWNER_MAP}."
   echo "Works on desktop, headless, and WSL Linux. Omarchy is refused."
   echo "Never writes SSH-to-HTTPS insteadOf or pushInsteadOf rewrites."
   echo "  --map OWNER=ACCOUNT  Map a GitHub owner to a gh account (repeatable; setup only)."
-  echo "  --doctor             Run read-only verification via core check-github-https.sh."
+  echo "  --doctor             Run read-only verification via core check-github-https.sh"
+  echo "                       and verify the Groundwork gh wrapper is first on PATH."
   echo "  --verify             Alias for --doctor."
   echo "  --root DIR           Code directory to scan in --doctor mode (repeatable;"
   echo "                       defaults to existing ~/code and ~/worktrees)."
@@ -163,6 +167,7 @@ if [[ -z "$git_cred_dir" ]] \
   || [[ ! -f "${git_cred_dir}/setup-github-https.sh" ]] \
   || [[ ! -f "${git_cred_dir}/check-github-https.sh" ]] \
   || [[ ! -f "${git_cred_dir}/owner-credential-helper.sh" ]] \
+  || [[ ! -f "${git_cred_dir}/gh-owner-wrapper.sh" ]] \
   || [[ ! -f "${git_cred_dir}/github-https-lib.sh" ]]; then
   echo "The core git-credential scripts are missing. Run git submodule update --init core, then rerun bootstrap.sh." >&2
   exit 1
@@ -171,6 +176,52 @@ fi
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/groundwork"
 owned_file="${config_dir}/github-https.gitconfig"
 accounts_conf="${config_dir}/github-https-accounts.conf"
+wrapper_dir="${HOME}/.local/bin"
+wrapper_target="${wrapper_dir}/gh"
+
+is_gh_wrapper() {
+  local f="$1" l1="" l2=""
+  [[ -r "$f" && ! -d "$f" ]] || return 1
+  {
+    IFS= read -r l1 || true
+    IFS= read -r l2 || true
+  } <<EOF
+$(dd if="$f" bs=128 count=1 2>/dev/null | tr -d '\0')
+EOF
+  [[ "$l1" == "# groundwork-gh-owner-wrapper" || "$l2" == "# groundwork-gh-owner-wrapper" ]]
+}
+
+check_gh_wrapper() {
+  local rc=0 first_gh=""
+  if [[ -x "$wrapper_target" && ! -L "$wrapper_target" ]] && is_gh_wrapper "$wrapper_target"; then
+    printf 'ok: Groundwork gh wrapper is installed at %s\n' "$wrapper_target"
+  elif [[ -L "$wrapper_target" ]] || { [[ -e "$wrapper_target" ]] && ! is_gh_wrapper "$wrapper_target"; }; then
+    printf 'FAIL: %s is not the Groundwork gh wrapper\n  fix: move or remove %s, then run: bash install-git-credential.sh\n' \
+      "$wrapper_target" "$wrapper_target"
+    rc=1
+  else
+    printf 'FAIL: Groundwork gh wrapper is missing or not executable at %s\n  fix: bash install-git-credential.sh\n' \
+      "$wrapper_target"
+    rc=1
+  fi
+
+  first_gh="$(type -P gh 2>/dev/null || true)"
+  if [[ -z "$first_gh" ]]; then
+    # shellcheck disable=SC2016
+    printf 'FAIL: gh is not on PATH (expected Groundwork gh wrapper at %s first on PATH)\n  fix: add %s ahead of the real gh on PATH (for example: export PATH="%s:$PATH")\n' \
+      "$wrapper_target" "$wrapper_dir" "$wrapper_dir"
+    rc=1
+  elif [[ -x "$first_gh" ]] && is_gh_wrapper "$first_gh"; then
+    printf 'ok: Groundwork gh wrapper is first on PATH (%s)\n' "$first_gh"
+  else
+    # shellcheck disable=SC2016
+    printf 'FAIL: first gh on PATH is %s, not the Groundwork gh wrapper (%s)\n  fix: put %s ahead of %s on PATH (for example: export PATH="%s:$PATH")\n' \
+      "$first_gh" "$wrapper_target" "$wrapper_dir" "$(dirname "$first_gh")" "$wrapper_dir"
+    rc=1
+  fi
+
+  return "$rc"
+}
 
 if [[ "$doctor_only" -eq 1 ]]; then
   if [[ ! -f "$owned_file" ]]; then
@@ -191,7 +242,10 @@ if [[ "$doctor_only" -eq 1 ]]; then
   if [[ ${#extra_repos[@]} -gt 0 ]]; then
     check_args+=("${extra_repos[@]}")
   fi
-  exec bash "${git_cred_dir}/check-github-https.sh" "${check_args[@]}"
+  doctor_rc=0
+  bash "${git_cred_dir}/check-github-https.sh" "${check_args[@]}" || doctor_rc=$?
+  check_gh_wrapper || doctor_rc=1
+  exit "$doctor_rc"
 fi
 
 load_accounts_conf() {
@@ -308,7 +362,7 @@ if [[ ${#active_maps[@]} -eq 0 ]]; then
   exit 0
 fi
 
-declare -a setup_args=()
+declare -a setup_args=(--install-gh-wrapper "$wrapper_dir")
 for m in "${active_maps[@]}"; do
   setup_args+=(--map "$m")
 done

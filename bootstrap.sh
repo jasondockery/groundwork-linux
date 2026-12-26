@@ -42,7 +42,7 @@ install_linux_desktop_apps() {
     echo "The core submodule is missing browser/brave.json. Run git submodule update --init core, then rerun this entry point." >&2
     exit 1
   fi
-  for f in setup-github-https.sh check-github-https.sh owner-credential-helper.sh github-https-lib.sh; do
+  for f in setup-github-https.sh check-github-https.sh owner-credential-helper.sh gh-owner-wrapper.sh github-https-lib.sh; do
     if [[ ! -f "${git_cred_src}/${f}" ]]; then
       echo "The core submodule is missing git-credential/${f}. Run git submodule update --init core, then rerun this entry point." >&2
       exit 1
@@ -55,13 +55,14 @@ install_linux_desktop_apps() {
   cp "${script_dir}/install-git-credential.sh" "$git_cred_helper"
   cp "$spec_src" "$spec_dest"
   mkdir -p "$git_cred_dest"
-  for f in setup-github-https.sh check-github-https.sh owner-credential-helper.sh github-https-lib.sh; do
+  for f in setup-github-https.sh check-github-https.sh owner-credential-helper.sh gh-owner-wrapper.sh github-https-lib.sh; do
     cp "${git_cred_src}/${f}" "${git_cred_dest}/${f}"
   done
   chmod 755 "$helper" "$easyeffects_helper" "$brave_helper" "$rex_helper" "$git_cred_helper" \
     "${git_cred_dest}/setup-github-https.sh" \
     "${git_cred_dest}/check-github-https.sh" \
-    "${git_cred_dest}/owner-credential-helper.sh"
+    "${git_cred_dest}/owner-credential-helper.sh" \
+    "${git_cred_dest}/gh-owner-wrapper.sh"
   chmod 644 "$spec_dest" "${git_cred_dest}/github-https-lib.sh"
   hook_src="${script_dir}/engine-hooks/run_after_33-groundwork-linux-desktop-apps.sh"
   hook_dest="${engine_dir}/${ENGINE_DESKTOP_HOOK}"

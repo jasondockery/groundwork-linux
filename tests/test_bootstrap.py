@@ -122,6 +122,7 @@ class BootstrapTests(unittest.TestCase):
             ('setup-github-https.sh', True),
             ('check-github-https.sh', True),
             ('owner-credential-helper.sh', True),
+            ('gh-owner-wrapper.sh', True),
             ('github-https-lib.sh', False),
         ):
             staged = git_cred_dir / name
