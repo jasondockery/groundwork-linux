@@ -65,6 +65,10 @@ The same desktops offer [Brave](https://brave.com/linux/) from Brave's official 
 
 Non-Omarchy Linux machines (desktop, headless, and WSL) install [Rex](https://www.superlogical.com/rex) via Superlogical's official Linux installer (`https://pkgs.superlogical.com/rex/install.sh`), falling back to `--user` (`~/.local/bin/rex`) when running without root/`sudo` or inside containers. When systemd is active, setup runs `rex server install` so persistent sessions survive logout and reboot, and creates a clean default `~/.config/rex/init.lua` without overwriting existing edits. Run `bash install-rex.sh --doctor` for read-only verification. See [Rex on Linux](docs/rex.md).
 
+## GitHub HTTPS credentials
+
+Non-Omarchy Linux machines (desktop, headless, and WSL) configure owner-routed GitHub HTTPS credentials through `install-git-credential.sh`, which delegates to groundwork-core (`core/git-credential/setup-github-https.sh`) with the default personal map `jasondockery=jasondockery`. If `gh` is missing or a mapped account is not logged in, that mapping is reported and skipped so existing pushes are never blocked and apply/update continues. No SSH-to-HTTPS `insteadOf` rewrites are written. Run `bash install-git-credential.sh --doctor` for read-only verification across `~/code` and `~/worktrees`. See [GitHub HTTPS credentials](docs/git-credential.md).
+
 ## History purges (opt-in)
 
 `bash bootstrap.sh --with-git-filter-repo` installs `git-filter-repo` for your user with pipx, with no root. It is off by default and is never installed otherwise. Setup never rewrites history. The procedure is the shared [history purge runbook](https://github.com/jasondockery/groundwork-core/blob/v0.8.1/docs/history-purge.md); the proof check and removal are in [git-filter-repo](docs/git-filter-repo.md).
