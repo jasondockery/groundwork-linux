@@ -93,7 +93,9 @@ class BootstrapTests(unittest.TestCase):
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-brave.sh').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-easyeffects.sh').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-rex.sh').exists())
+        self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-git-credential.sh').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'brave.json').exists())
+        self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'git-credential').exists())
         self.assertFalse(self.hook_path().exists())
         result = self.run_wrapper()
         self.assertIn('Registered the Linux desktop apply hook', result.stdout)
@@ -103,15 +105,28 @@ class BootstrapTests(unittest.TestCase):
         brave_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-brave.sh'
         easyeffects_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-easyeffects.sh'
         rex_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-rex.sh'
+        git_cred_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-git-credential.sh'
         brave_spec = self.root / '.local' / 'lib' / 'groundwork-linux' / 'brave.json'
+        git_cred_dir = self.root / '.local' / 'lib' / 'groundwork-linux' / 'git-credential'
         self.assertEqual(brave_helper.read_text(), (REPO / 'install-brave.sh').read_text())
         self.assertTrue(os.access(brave_helper, os.X_OK))
         self.assertEqual(easyeffects_helper.read_text(), (REPO / 'install-easyeffects.sh').read_text())
         self.assertTrue(os.access(easyeffects_helper, os.X_OK))
         self.assertEqual(rex_helper.read_text(), (REPO / 'install-rex.sh').read_text())
         self.assertTrue(os.access(rex_helper, os.X_OK))
+        self.assertEqual(git_cred_helper.read_text(), (REPO / 'install-git-credential.sh').read_text())
+        self.assertTrue(os.access(git_cred_helper, os.X_OK))
         self.assertEqual(brave_spec.read_text(), (REPO / 'core' / 'browser' / 'brave.json').read_text())
         self.assertFalse(os.access(brave_spec, os.X_OK))
+        for name, executable in (
+            ('setup-github-https.sh', True),
+            ('check-github-https.sh', True),
+            ('owner-credential-helper.sh', True),
+            ('github-https-lib.sh', False),
+        ):
+            staged = git_cred_dir / name
+            self.assertEqual(staged.read_text(), (REPO / 'core' / 'git-credential' / name).read_text())
+            self.assertEqual(os.access(staged, os.X_OK), executable)
         self.assertEqual(self.hook_path().read_text(),
                          (REPO / 'engine-hooks/run_after_33-groundwork-linux-desktop-apps.sh').read_text())
         self.assertTrue(os.access(self.hook_path(), os.X_OK))

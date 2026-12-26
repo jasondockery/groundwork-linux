@@ -6,7 +6,7 @@ The existing shared provisioning implementation currently lives in `groundwork-m
 
 ## Setup
 
-Clone this repo over HTTPS into a new directory; keep an old Groundwork checkout in place. Install Git and chezmoi through their supported OS sources first. Run `git submodule update --init core` so setup can read the Brave spec in groundwork-core. A Linux desktop also needs Flatpak from the distribution (Ubuntu/Debian: `sudo apt install flatpak`) so setup can install FreeTube and EasyEffects, and administrator permission when you choose to install Brave. Headless and WSL targets skip those apps. EasyEffects also skips a machine without PipeWire. Read `bootstrap.sh`, then run `bash bootstrap.sh` on Linux. For an existing installation, use [migration](docs/migration.md) instead so you can preview the new source before applying it.
+Clone this repo over HTTPS into a new directory; keep an old Groundwork checkout in place. Install Git and chezmoi through their supported OS sources first. Run `git submodule update --init core` so setup can read the Brave spec and GitHub HTTPS credential scripts in groundwork-core. A Linux desktop also needs Flatpak from the distribution (Ubuntu/Debian: `sudo apt install flatpak`) so setup can install FreeTube and EasyEffects, and administrator permission when you choose to install Brave. Headless and WSL targets skip those apps. EasyEffects also skips a machine without PipeWire. Read `bootstrap.sh`, then run `bash bootstrap.sh` on Linux. For an existing installation, use [migration](docs/migration.md) instead so you can preview the new source before applying it.
 
 `GROUNDWORK_ENGINE_DIR` selects the shared engine checkout, defaulting to `~/code/groundwork-mac`. `GROUNDWORK_REPO_URL` selects its Git URL, defaulting to `https://github.com/jasondockery/groundwork-mac.git`. Public HTTPS access needs no GitHub login. If your existing engine uses SSH, set this variable to that exact origin URL before running the wrapper; its remote is preserved. Existing engine checkouts must match that URL and be clean. The engine's own platform checks and installation requirements remain authoritative; this wrapper does not broaden supported architectures or desktop promises.
 
@@ -64,6 +64,10 @@ The same desktops offer [Brave](https://brave.com/linux/) from Brave's official 
 ## Rex terminal multiplexer
 
 Non-Omarchy Linux machines (desktop, headless, and WSL) install [Rex](https://www.superlogical.com/rex) via Superlogical's official Linux installer (`https://pkgs.superlogical.com/rex/install.sh`), falling back to `--user` (`~/.local/bin/rex`) when running without root/`sudo` or inside containers. When systemd is active, setup runs `rex server install` so persistent sessions survive logout and reboot, and creates a clean default `~/.config/rex/init.lua` without overwriting existing edits. Run `bash install-rex.sh --doctor` for read-only verification. See [Rex on Linux](docs/rex.md).
+
+## GitHub HTTPS credentials
+
+Non-Omarchy Linux machines (desktop, headless, and WSL) configure owner-routed GitHub HTTPS credentials through `install-git-credential.sh`, which delegates to groundwork-core (`core/git-credential/setup-github-https.sh`) with the default personal map `jasondockery=jasondockery`. If `gh` is missing or a mapped account is not logged in, that mapping is reported and skipped so existing pushes are never blocked and apply/update continues. No SSH-to-HTTPS `insteadOf` rewrites are written. Run `bash install-git-credential.sh --doctor` for read-only verification across `~/code` and `~/worktrees`. See [GitHub HTTPS credentials](docs/git-credential.md).
 
 ## History purges (opt-in)
 
