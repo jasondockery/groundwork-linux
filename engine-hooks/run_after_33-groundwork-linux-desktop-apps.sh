@@ -33,7 +33,21 @@ run_helper "$freetube" "FreeTube" "$@" || freetube_status=$?
 run_helper "$easyeffects" "EasyEffects" "$@" || easyeffects_status=$?
 run_helper "$brave" "Brave" "$@" || brave_status=$?
 run_helper "$rex" "Rex" "$@" || rex_status=$?
-run_helper "$git_credential" "GitHub HTTPS credentials" "$@" || git_credential_status=$?
+# If the shared groundwork-mac engine ships its own run_after_25 GitHub HTTPS
+# credential hook, let it own setup so two hooks do not overwrite each other.
+if [[ -n "${CHEZMOI_SOURCE_DIR:-}" ]]; then
+  engine_home="${CHEZMOI_SOURCE_DIR}"
+elif [[ "${BASH_SOURCE[0]}" == */* ]]; then
+  engine_home="${BASH_SOURCE[0]%/*}"
+else
+  engine_home="."
+fi
+if [[ -e "${engine_home}/run_after_25-github-https-credentials.sh.tmpl" \
+   || -e "${engine_home}/run_after_25-github-https-credentials.sh" ]]; then
+  echo "Groundwork: skipping local GitHub HTTPS credential hook because the shared engine owns run_after_25-github-https-credentials."
+else
+  run_helper "$git_credential" "GitHub HTTPS credentials" "$@" || git_credential_status=$?
+fi
 if [[ "$freetube_status" -ne 0 ]]; then
   exit "$freetube_status"
 fi
