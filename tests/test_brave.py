@@ -448,6 +448,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse(self.state_path('brave-default-declined').exists())
 
     def test_debian_family_writes_the_brave_keyring_and_sources(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         for fields in (
             {'ID': 'ubuntu', 'VERSION_ID': '"24.04"', 'ID_LIKE': 'debian'},
             {'ID': 'linuxmint', 'VERSION_ID': '"22.1"', 'ID_LIKE': 'ubuntu'},
@@ -474,6 +475,7 @@ class BraveInstallTests(unittest.TestCase):
                               sources_path.read_text())
 
     def test_debian_installs_curl_before_the_keyring_when_curl_is_missing(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         (self.bin / 'curl').unlink()
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         apt_curl = key_curl = None
@@ -500,6 +502,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse((self.root / 'usr/bin/brave-browser').exists())
 
     def test_partial_keyring_download_keeps_the_old_file_until_success(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         key = self.root / 'usr/share/keyrings/brave-browser-archive-keyring.gpg'
         sources = self.root / 'etc/apt/sources.list.d/brave-browser-release.sources'
         key.parent.mkdir(parents=True)
@@ -552,6 +555,7 @@ class BraveInstallTests(unittest.TestCase):
                     call[:2] == ['install', '-D'] and str(key) in call for call in self.sudo_calls()))
 
     def test_fedora_rhel_and_opensuse_write_the_brave_repo(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         cases = (
             ({'ID': 'fedora', 'VERSION_ID': '41'},
              ['dnf', 'config-manager', 'addrepo', f'--from-repofile={RPM_URL}']),
@@ -581,6 +585,7 @@ class BraveInstallTests(unittest.TestCase):
                     self.assertLess(calls.index(plugin), calls.index(expected))
 
     def test_missing_rpm_repo_file_is_added_again_when_the_marker_remains(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         cases = (
             ({'ID': 'fedora', 'VERSION_ID': '41'},
              self.root / 'etc/yum.repos.d/brave-browser.repo',
@@ -625,6 +630,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertTrue(any('dnf' in call and 'brave-browser' in call for call in calls))
 
     def test_arch_uses_an_aur_helper_or_prints_the_command(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.write_os_release(ID='arch')
         missing = self.run_script()
         self.assertIn('yay -Sy brave-bin', missing.stdout)
@@ -649,6 +655,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse(self.policy_path().exists())
 
     def test_policy_matches_core_and_a_second_run_is_idempotent(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         spec = json.loads((REPO / 'core' / 'browser' / 'brave.json').read_text())
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         written = json.loads(self.policy_path().read_text())
@@ -674,6 +681,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse(self.extension_path().exists())
 
     def test_rows_matching_upstream_and_unmet_conditions_are_omitted(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         spec = {
             'schemaVersion': 1,
             'default': {'id': 'brave', 'channel': 'release',
@@ -760,6 +768,7 @@ class BraveInstallTests(unittest.TestCase):
 
     def test_launch_uses_a_throwaway_profile_and_a_private_environment(self):
         self.env['SECRET_TOKEN'] = 'leak'
+        self.env['XDG_RUNTIME_DIR'] = '/run/user/fixture'
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         log = self.launch_log()
         self.assertIn('--user-data-dir=', log)
@@ -769,6 +778,8 @@ class BraveInstallTests(unittest.TestCase):
         self.assertNotIn('SECRET_TOKEN', log)
         self.assertNotIn('WRAPPER_FIXTURE', log)
         self.assertNotIn(f'HOME={self.root}\n', log)
+        self.assertNotIn('WAYLAND_DISPLAY', log)
+        self.assertNotIn('/run/user/fixture', log)
         data_dir = [line for line in log.splitlines() if '--user-data-dir=' in line][0].split('=', 1)[1]
         self.assertFalse(Path(data_dir).exists())
 
@@ -788,13 +799,6 @@ class BraveInstallTests(unittest.TestCase):
         self.assertIn('DISPLAY=:0', lines)
         self.assertIn('XAUTHORITY=/fixture/xauth', lines)
 
-    def test_x11_launch_passes_no_wayland_or_session_variables(self):
-        self.env['XDG_RUNTIME_DIR'] = '/run/user/fixture'
-        self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
-        log = self.launch_log()
-        self.assertNotIn('WAYLAND_DISPLAY', log)
-        self.assertNotIn('/run/user/fixture', log)
-
     def test_ssh_session_defers_even_with_x11_forwarding(self):
         self.env['FIXTURE_DEFAULT_BROWSER'] = 'firefox.desktop'
         for key in ('SSH_CONNECTION', 'SSH_TTY'):
@@ -808,13 +812,6 @@ class BraveInstallTests(unittest.TestCase):
                 self.assertIn('no desktop session', text)
                 self.assertEqual(self.xdg_sets(), [])
                 self.assertFalse((self.root / 'usr' / 'bin' / 'brave-launch.log').exists())
-
-    def test_other_default_is_asked_before_the_window_opens(self):
-        self.env['FIXTURE_DEFAULT_BROWSER'] = 'vivaldi-stable.desktop'
-        text = self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n'), (b'[y/N]', 'n')])
-        self.assertNotIn('Checking that Brave starts', text)
-        self.assertFalse((self.root / 'usr' / 'bin' / 'brave-launch.log').exists())
-        self.assertTrue(self.state_path('brave-default-declined').is_file())
 
     def test_chromium_is_stock_only_on_raspberry_pi_os(self):
         self.env['FIXTURE_DEFAULT_BROWSER'] = 'chromium.desktop'
@@ -848,6 +845,8 @@ class BraveInstallTests(unittest.TestCase):
     def test_other_default_gets_the_offer_and_a_no_is_saved(self):
         self.env['FIXTURE_DEFAULT_BROWSER'] = 'vivaldi-stable.desktop'
         declined = self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n'), (b'[y/N]', 'n')])
+        self.assertNotIn('Checking that Brave starts', declined)
+        self.assertFalse((self.root / 'usr' / 'bin' / 'brave-launch.log').exists())
         self.assertIn('will not ask again', declined)
         self.assertTrue(self.state_path('brave-default-declined').is_file())
         self.assertFalse(self.state_path('brave-default-set').exists())
@@ -893,16 +892,8 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse(self.state_path('brave-default-set').exists())
 
     def test_no_desktop_session_defers_the_default_with_one_line(self):
-        self.env['FIXTURE_DEFAULT_BROWSER'] = 'firefox.desktop'
-        self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
-        self.reset_install_state()
-        self.env['GROUNDWORK_UPDATE_SCOPE'] = 'maintenance'
-        self.env['FIXTURE_SUDO_NONINTERACTIVE'] = '1'
-        self.run_script()
-        self.reset_install_state()
-        self.env.pop('GROUNDWORK_UPDATE_SCOPE')
-        self.env.pop('FIXTURE_SUDO_NONINTERACTIVE')
         # headless = false in chezmoi config overrides the display check at the top.
+        self.env['FIXTURE_DEFAULT_BROWSER'] = 'firefox.desktop'
         config = self.root / '.config' / 'chezmoi' / 'chezmoi.toml'
         config.parent.mkdir(parents=True)
         config.write_text('headless = false\n')
@@ -913,6 +904,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse(self.state_path('brave-default-set').exists())
 
     def test_update_all_in_a_desktop_session_switches_a_stock_default_once(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         self.state_path('brave-default-set').unlink()
         self.root.joinpath('default-browser').write_text('firefox.desktop\n')
@@ -928,6 +920,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertEqual(self.xdg_sets(), [])
 
     def test_no_terminal_apply_switches_stock_but_only_prints_for_other_defaults(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         self.state_path('brave-default-set').unlink()
         self.root.joinpath('default-browser').write_text('vivaldi-stable.desktop\n')
@@ -943,6 +936,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertIn('Brave is now the default browser', stock.stdout)
 
     def test_configuration_apply_keeps_brave_and_still_makes_the_one_time_switch(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         self.state_path('brave-default-set').unlink()
         self.root.joinpath('default-browser').write_text('firefox.desktop\n')
@@ -952,6 +946,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertIn('Brave is now the default browser', result.stdout)
 
     def test_extension_offer_is_written_only_after_yes(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'y')])
         payload = json.loads(self.extension_path().read_text())
         self.assertEqual(payload, {'external_update_url': 'https://clients2.google.com/service/update2/crx'})
@@ -977,6 +972,7 @@ class BraveInstallTests(unittest.TestCase):
             self.assertNotIn('remove', call)
 
     def test_flatpak_move_is_offered_and_does_not_delete_data(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         (self.root / 'flatpak-brave').write_text('present\n')
         data = self.root / 'flatpak-data'
         data.mkdir()
@@ -1008,6 +1004,7 @@ class BraveInstallTests(unittest.TestCase):
         self.assertFalse(any('uninstall' in call for call in self.calls()))
 
     def test_configuration_keeps_an_installed_brave_and_maintenance_does_not_install(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.run_pty([(b'[y/N]', 'y'), (b'[y/N]', 'n')])
         self.reset_calls()
         self.env['GROUNDWORK_UPDATE_SCOPE'] = 'configuration'
@@ -1057,6 +1054,7 @@ class BraveInstallTests(unittest.TestCase):
             [call[1:] for call in self.calls() if call[0] == 'xdg-settings'])
 
     def test_sudo_password_prompt_is_announced_before_sudo_reads(self):
+        self.env['FIXTURE_DEFAULT_BROWSER'] = DESKTOP_ID
         self.env['FIXTURE_SUDO_PASSWORD'] = '1'
         text = self.run_pty([
             (b'[y/N]', 'y'),
