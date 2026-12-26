@@ -211,8 +211,16 @@ check_gh_wrapper() {
     printf 'FAIL: gh is not on PATH (expected Groundwork gh wrapper at %s first on PATH)\n  fix: add %s ahead of the real gh on PATH (for example: export PATH="%s:$PATH")\n' \
       "$wrapper_target" "$wrapper_dir" "$wrapper_dir"
     rc=1
-  elif [[ -x "$first_gh" ]] && is_gh_wrapper "$first_gh"; then
+  elif [[ -x "$first_gh" && ! -L "$first_gh" ]] && is_gh_wrapper "$first_gh"; then
     printf 'ok: Groundwork gh wrapper is first on PATH (%s)\n' "$first_gh"
+  elif [[ -L "$first_gh" ]]; then
+    printf 'FAIL: first gh on PATH is a symlink (%s), not the installed Groundwork gh wrapper (%s)\n  fix: move or remove %s, then run: bash install-git-credential.sh\n' \
+      "$first_gh" "$wrapper_target" "$first_gh"
+    rc=1
+  elif [[ "$first_gh" == "$wrapper_target" ]]; then
+    printf 'FAIL: first gh on PATH is %s, not the Groundwork gh wrapper\n  fix: move or remove %s, then run: bash install-git-credential.sh\n' \
+      "$first_gh" "$first_gh"
+    rc=1
   else
     # shellcheck disable=SC2016
     printf 'FAIL: first gh on PATH is %s, not the Groundwork gh wrapper (%s)\n  fix: put %s ahead of %s on PATH (for example: export PATH="%s:$PATH")\n' \

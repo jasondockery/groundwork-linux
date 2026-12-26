@@ -137,6 +137,13 @@ if [[ $with_git_filter_repo -eq 1 ]]; then
   bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/install-git-filter-repo.sh"
 fi
 
+# git clone does not initialize the engine's pinned core submodule. Check it out
+# before chezmoi apply when the engine provides checkout-core.sh (matching bootstrap-mac.sh).
+core_checkout="${engine_dir}/home/dot_local/share/groundwork/lib/checkout-core.sh"
+if [[ -f "$core_checkout" ]]; then
+  bash "$core_checkout" "$engine_dir"
+fi
+
 # Register the desktop hook before apply so this run and later update-all runs
 # execute it. chezmoi apply is what update-all uses for declared tools.
 install_linux_desktop_apps

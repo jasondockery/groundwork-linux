@@ -454,15 +454,59 @@ class GitCredentialWrapperTests(unittest.TestCase):
         self.assertIn('jasondockery=jasondockery', helped.stdout)
         self.assertFalse(self.owned.exists())
 
-        # When the shared engine provides run_after_25-github-https-credentials.sh.tmpl,
-        # run_after_33 defers to it instead of running install-git-credential.sh.
-        fake_engine_home = self.root / 'engine-home'
-        fake_engine_home.mkdir()
+        # When the shared engine has run_after_25, run_after_33 defers ONLY when
+        # the engine's core/git-credential/gh-owner-wrapper.sh is checked out AND
+        # the engine installer passes --install-gh-wrapper.
+        fake_engine_root = self.root / 'fake-engine'
+        fake_engine_home = fake_engine_root / 'home'
+        fake_engine_lib = fake_engine_home / 'dot_local' / 'share' / 'groundwork' / 'lib'
+        fake_engine_core = fake_engine_root / 'core' / 'git-credential'
+        fake_engine_lib.mkdir(parents=True)
         (fake_engine_home / 'run_after_25-github-https-credentials.sh.tmpl').write_text('#!/bin/sh\n')
-        defer_env = dict(env, CHEZMOI_SOURCE_DIR=str(fake_engine_home))
-        deferred = self.run_script(script=HOOK, env=defer_env)
+        installer = fake_engine_lib / 'github-https-install.sh'
+        installer.write_text('#!/bin/sh\n# v0.15.0 installer without wrapper flag\n')
+
+        base_engine_env = dict(
+            env,
+            CHEZMOI_SOURCE_DIR=str(fake_engine_home),
+            CHEZMOI_WORKING_TREE=str(fake_engine_root),
+        )
+
+        # (a) Engine on v0.15.0 (no core gh-owner-wrapper.sh and no --install-gh-wrapper):
+        # run_after_33 runs install-git-credential.sh and installs ~/.local/bin/gh.
+        v15_res = self.run_script(script=HOOK, env=base_engine_env)
+        self.assertNotIn('skipping local GitHub HTTPS credential hook', v15_res.stdout)
+        self.assertTrue(self.wrapper.is_file())
+        self.wrapper.unlink()
+        self.owned.unlink()
+
+        # (b) Engine installer has --install-gh-wrapper, but engine core submodule is not checked out:
+        # run_after_33 still runs install-git-credential.sh.
+        installer.write_text('#!/bin/sh\nsetup-github-https.sh --install-gh-wrapper "$HOME/.local/bin"\n')
+        no_core_res = self.run_script(script=HOOK, env=base_engine_env)
+        self.assertNotIn('skipping local GitHub HTTPS credential hook', no_core_res.stdout)
+        self.assertTrue(self.wrapper.is_file())
+        self.wrapper.unlink()
+        self.owned.unlink()
+
+        # (c) Engine core/git-credential/gh-owner-wrapper.sh exists, but installer has no --install-gh-wrapper:
+        # run_after_33 still runs install-git-credential.sh.
+        fake_engine_core.mkdir(parents=True)
+        (fake_engine_core / 'gh-owner-wrapper.sh').write_text('#!/usr/bin/env bash\n# groundwork-gh-owner-wrapper\n')
+        installer.write_text('#!/bin/sh\n# no wrapper flag\n')
+        no_flag_res = self.run_script(script=HOOK, env=base_engine_env)
+        self.assertNotIn('skipping local GitHub HTTPS credential hook', no_flag_res.stdout)
+        self.assertTrue(self.wrapper.is_file())
+        self.wrapper.unlink()
+        self.owned.unlink()
+
+        # (d) Both engine core gh-owner-wrapper.sh AND --install-gh-wrapper are present:
+        # run_after_33 defers to run_after_25.
+        installer.write_text('#!/bin/sh\nsetup-github-https.sh --install-gh-wrapper "$HOME/.local/bin"\n')
+        deferred = self.run_script(script=HOOK, env=base_engine_env)
         self.assertIn('shared engine owns run_after_25-github-https-credentials', deferred.stdout)
         self.assertFalse(self.owned.exists())
+        self.assertFalse(self.wrapper.exists())
 
     def test_gh_wrapper_routes_by_owner_and_preserves_auth_and_env_tokens(self):
         self.env['FAKE_GH_ACCOUNTS'] = 'jasondockery jdocker8'
@@ -541,13 +585,17 @@ class GitCredentialWrapperTests(unittest.TestCase):
         self.assertIn(f'FAIL: {self.wrapper} is not the Groundwork gh wrapper', doctor.stdout)
         self.assertIn('fix:', doctor.stdout)
 
-        # A symlink to another binary is also never overwritten.
+        # A symlink to another binary (or even to gh-owner-wrapper.sh itself) is never
+        # overwritten, and doctor fails both the install check and the PATH check consistently.
         self.wrapper.unlink()
-        self.wrapper.symlink_to(self.gh)
+        self.wrapper.symlink_to(REPO / 'core' / 'git-credential' / 'gh-owner-wrapper.sh')
         sym_res = self.run_script()
         self.assertIn('refusing to overwrite existing non-Groundwork file', sym_res.stderr)
         self.assertTrue(self.wrapper.is_symlink())
-        self.assertEqual(self.wrapper.resolve(), self.gh.resolve())
+        sym_doctor = self.run_script('--doctor', status=1)
+        self.assertIn(f'FAIL: {self.wrapper} is not the Groundwork gh wrapper', sym_doctor.stdout)
+        self.assertIn(f'FAIL: first gh on PATH is a symlink ({self.wrapper})', sym_doctor.stdout)
+        self.assertNotIn('ok: Groundwork gh wrapper is first on PATH', sym_doctor.stdout)
 
     def test_doctor_fails_when_gh_wrapper_is_missing_or_shadowed_on_path(self):
         self.run_script()
