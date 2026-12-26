@@ -5,15 +5,17 @@
 # core's credential logic and never writes SSH-to-HTTPS insteadOf rewrites.
 #
 # When invoked without --map, reads ~/.config/groundwork/github-https-accounts.conf
-# if present, else preserves existing [ghaccount] entries in
-# ~/.config/groundwork/github-https.gitconfig if present, else defaults to
-# jasondockery=jasondockery.
+# (overlaying jasondockery=jasondockery, trimming whitespace around '=', with
+# later lines overriding earlier ones) if present, else preserves existing
+# [ghaccount] entries in ~/.config/groundwork/github-https.gitconfig if present,
+# else defaults to jasondockery=jasondockery.
 #
 # If gh is missing or a mapped account is not logged into gh, that mapping is
 # reported and skipped without leaving the owner helper active for it (which
 # would emit quit=1 and stop git) and without aborting setup/apply/update.
-# If core's setup fails verification, any newly written owned file is rolled
-# back so existing git pushes keep working.
+# If core's setup fails verification (and not due to lock contention or signals),
+# any newly written owned file is rolled back atomically under core's lock so
+# existing git pushes keep working.
 # bash 4.0+ (Linux).
 set -euo pipefail
 
@@ -22,9 +24,9 @@ DEFAULT_OWNER_MAP="jasondockery=jasondockery"
 usage() {
   echo "Usage: $0 [--map OWNER=ACCOUNT]... [--doctor | --verify] [--root DIR]..."
   echo "Configure owner-routed GitHub HTTPS credentials via groundwork-core."
-  echo "Without --map, reads ~/.config/groundwork/github-https-accounts.conf,"
-  echo "else keeps existing mappings in github-https.gitconfig, else defaults to"
-  echo "${DEFAULT_OWNER_MAP}."
+  echo "Without --map, reads ~/.config/groundwork/github-https-accounts.conf"
+  echo "(overlaying ${DEFAULT_OWNER_MAP}), else keeps existing mappings in"
+  echo "github-https.gitconfig, else defaults to ${DEFAULT_OWNER_MAP}."
   echo "Works on desktop, headless, and WSL Linux. Omarchy is refused."
   echo "Never writes SSH-to-HTTPS insteadOf or pushInsteadOf rewrites."
   echo "  --map OWNER=ACCOUNT  Map a GitHub owner to a gh account (repeatable; setup only)."
@@ -34,7 +36,16 @@ usage() {
   echo "                       defaults to existing ~/code and ~/worktrees)."
 }
 
+trim_ascii() {
+  local LC_ALL=C
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "$s"
+}
+
 validate_map_entry() {
+  local LC_ALL=C
   local entry="$1"
   local source_label="$2"
   local owner account owner_lc
@@ -57,6 +68,7 @@ validate_map_entry() {
 }
 
 doctor_only=0
+explicit_maps=0
 declare -a maps=()
 declare -a roots=()
 declare -a extra_repos=()
@@ -70,8 +82,7 @@ while [[ $# -gt 0 ]]; do
         usage >&2
         exit 64
       fi
-      owner_lc="${2%%=*}"
-      owner_lc="${owner_lc,,}"
+      owner_lc="$(LC_ALL=C printf '%s' "${2%%=*}" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
       if [[ "$seen_owners" == *" ${owner_lc} "* ]]; then
         echo "install-git-credential: owner given twice: ${owner_lc}" >&2
         usage >&2
@@ -79,6 +90,7 @@ while [[ $# -gt 0 ]]; do
       fi
       seen_owners+="${owner_lc} "
       maps+=("$2")
+      explicit_maps=1
       shift 2
       ;;
     --doctor | --verify)
@@ -183,39 +195,64 @@ if [[ "$doctor_only" -eq 1 ]]; then
 fi
 
 load_accounts_conf() {
-  local line trimmed owner_lc
+  local LC_ALL=C
+  local line trimmed owner account owner_lc
   local conf_label="$accounts_conf"
-  local conf_seen=" "
+  local -a order=()
+  local -A by_owner=()
+  # Overlay DEFAULT_OWNER_MAP so a single-line work-org=work-account file
+  # extends the default personal mapping, matching groundwork-mac.
+  local def_owner="${DEFAULT_OWNER_MAP%%=*}"
+  local def_acct="${DEFAULT_OWNER_MAP#*=}"
+  order+=("${def_owner,,}")
+  by_owner["${def_owner,,}"]="$def_acct"
+
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%%#*}"
-    # Trim leading and trailing ASCII whitespace.
-    trimmed="${line#"${line%%[![:space:]]*}"}"
-    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    trimmed="$(trim_ascii "$line")"
     [[ -n "$trimmed" ]] || continue
-    if ! validate_map_entry "$trimmed" "$conf_label"; then
+    if [[ "$trimmed" != *=* ]]; then
+      echo "${conf_label}: expected OWNER=ACCOUNT: ${trimmed}" >&2
       return 1
     fi
-    owner_lc="${trimmed%%=*}"
-    owner_lc="${owner_lc,,}"
-    if [[ "$conf_seen" == *" ${owner_lc} "* ]]; then
-      echo "${conf_label}: owner given twice: ${owner_lc}" >&2
+    owner="$(trim_ascii "${trimmed%%=*}")"
+    account="$(trim_ascii "${trimmed#*=}")"
+    if ! validate_map_entry "${owner}=${account}" "$conf_label"; then
       return 1
     fi
-    conf_seen+="${owner_lc} "
-    maps+=("$trimmed")
+    owner_lc="${owner,,}"
+    if [[ -z "${by_owner[$owner_lc]+set}" ]]; then
+      order+=("$owner_lc")
+    fi
+    by_owner["$owner_lc"]="$account"
   done <"$accounts_conf"
+
+  for owner_lc in "${order[@]}"; do
+    maps+=("${owner_lc}=${by_owner[$owner_lc]}")
+  done
   return 0
 }
 
 load_existing_owned_maps() {
-  local key val owner
+  local LC_ALL=C
+  local key val owner owner_lc
+  local -a order=()
+  local -A by_owner=()
   while read -r key val; do
     [[ -n "$key" && -n "$val" ]] || continue
     owner="${key#ghaccount.}"
     if validate_map_entry "${owner}=${val}" "$owned_file" 2>/dev/null; then
-      maps+=("${owner}=${val}")
+      owner_lc="${owner,,}"
+      if [[ -z "${by_owner[$owner_lc]+set}" ]]; then
+        order+=("$owner_lc")
+      fi
+      by_owner["$owner_lc"]="$val"
     fi
   done < <(git config --file "$owned_file" --get-regexp '^ghaccount\.' 2>/dev/null || true)
+
+  for owner_lc in "${order[@]}"; do
+    maps+=("${owner_lc}=${by_owner[$owner_lc]}")
+  done
 }
 
 if [[ ${#maps[@]} -eq 0 ]]; then
@@ -276,35 +313,76 @@ for m in "${active_maps[@]}"; do
   setup_args+=(--map "$m")
 done
 
-# Snapshot any pre-existing owned file so a failed setup-github-https.sh run
-# (which writes the owned file before verifying include/shadow/probe) never
-# leaves an unverified file active that could break existing pushes with quit=1.
+# Snapshot any pre-existing owned file in the same directory so rollback is an
+# atomic rename(2) on the same filesystem. Guard rollback with core's .lock so
+# lock contention never clobbers another active setup run, and propagate signal
+# exits (>= 128) instead of swallowing them.
 had_owned_file=0
 owned_backup=""
-cleanup_backup() {
+setup_err=""
+rollback_lock=""
+rollback_token=""
+cleanup_tmp() {
   if [[ -n "${owned_backup:-}" ]]; then
     rm -f "$owned_backup"
     owned_backup=""
   fi
+  if [[ -n "${setup_err:-}" ]]; then
+    rm -f "$setup_err"
+    setup_err=""
+  fi
+  if [[ -n "${rollback_lock:-}" && -n "${rollback_token:-}" && "$rollback_lock" -ef "$rollback_token" ]]; then
+    rm -f "$rollback_lock"
+    rollback_lock=""
+  fi
+  if [[ -n "${rollback_token:-}" ]]; then
+    rm -f "$rollback_token"
+    rollback_token=""
+  fi
 }
-trap cleanup_backup EXIT
+trap cleanup_tmp EXIT
 
 if [[ -f "$owned_file" ]]; then
   had_owned_file=1
-  owned_backup="$(mktemp "${TMPDIR:-/tmp}/groundwork-github-https-backup.XXXXXX")"
+  owned_backup="$(mktemp "${config_dir}/.github-https.gitconfig.backup.XXXXXX")"
   cat "$owned_file" >"$owned_backup"
 fi
+setup_err="$(mktemp "${TMPDIR:-/tmp}/groundwork-github-https-err.XXXXXX")"
 
 setup_rc=0
-bash "${git_cred_dir}/setup-github-https.sh" "${setup_args[@]}" || setup_rc=$?
+bash "${git_cred_dir}/setup-github-https.sh" "${setup_args[@]}" 2>"$setup_err" || setup_rc=$?
+if [[ -s "$setup_err" ]]; then
+  cat "$setup_err" >&2
+fi
+
 if [[ "$setup_rc" -ne 0 ]]; then
-  if [[ "$had_owned_file" -eq 1 && -f "$owned_backup" ]]; then
-    mv -f "$owned_backup" "$owned_file"
-    owned_backup=""
-  else
-    rm -f "$owned_file"
+  if [[ "$setup_rc" -ge 128 ]]; then
+    exit "$setup_rc"
   fi
-  if [[ "$setup_rc" -eq 64 ]]; then
+  if grep -qF "${owned_file}.lock exists:" "$setup_err"; then
+    echo "Groundwork: another GitHub HTTPS credential setup is already running; skipping rollback so it is not disturbed. The rest of the apply continues." >&2
+    exit 0
+  fi
+
+  # Acquire core's lock briefly before rolling back so we never race with a new writer.
+  mkdir -p "$config_dir"
+  rollback_token="$(mktemp "${config_dir}/.rollback-lock.XXXXXX")"
+  if ln "$rollback_token" "${owned_file}.lock" 2>/dev/null; then
+    rollback_lock="${owned_file}.lock"
+    if [[ "$had_owned_file" -eq 1 && -f "$owned_backup" ]]; then
+      mv -f "$owned_backup" "$owned_file"
+      owned_backup=""
+    else
+      rm -f "$owned_file"
+    fi
+    rm -f "$rollback_lock"
+    rollback_lock=""
+  else
+    echo "Groundwork: another GitHub HTTPS credential setup is already running; skipping rollback so it is not disturbed. The rest of the apply continues." >&2
+    exit 0
+  fi
+
+  if [[ "$setup_rc" -eq 64 && "$explicit_maps" -eq 1 ]]; then
     exit 64
   fi
   echo "Groundwork: GitHub HTTPS credential setup did not complete; restored previous state so existing git pushes keep working. The rest of the apply continues." >&2

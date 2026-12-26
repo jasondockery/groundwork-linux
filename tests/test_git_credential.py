@@ -364,14 +364,68 @@ class GitCredentialWrapperTests(unittest.TestCase):
         self.assertIn('example-org = work-account', self.owned.read_text())
         self.assertIn('nothing changed', rerun.stdout)
 
-        # 2. Persistent ~/.config/groundwork/github-https-accounts.conf is honored on no-arg runs.
-        self.env['FAKE_GH_ACCOUNTS'] = 'jasondockery work-account'
+        # 2. Persistent ~/.config/groundwork/github-https-accounts.conf overlays jasondockery=jasondockery,
+        #    trims whitespace around '=', and lets later lines for the same owner win.
+        self.env['FAKE_GH_ACCOUNTS'] = 'jasondockery work-account second-account'
         conf = self.root / 'config' / 'groundwork' / 'github-https-accounts.conf'
-        conf.write_text('# machine-local owner map\njasondockery=jasondockery\n\nexample-org=work-account\n')
+        conf.write_text(
+            '# machine-local owner map\n'
+            'example-org = work-account\n'
+            'example-org = second-account\n'
+        )
         self.run_script()
         owned_text = self.owned.read_text()
         self.assertIn('jasondockery = jasondockery', owned_text)
-        self.assertIn('example-org = work-account', owned_text)
+        self.assertIn('example-org = second-account', owned_text)
+        self.assertNotIn('example-org = work-account', owned_text)
+
+    def test_lock_contention_does_not_roll_back_or_delete_owned_file(self):
+        # Set up an existing valid owned file, then simulate another setup holding core's .lock.
+        self.run_script()
+        self.assertTrue(self.owned.is_file())
+        before = self.owned.read_text()
+        lock = Path(f'{self.owned}.lock')
+        lock.write_text('held-by-other-process\n')
+        try:
+            res = self.run_script()
+            self.assertIn('lock exists', res.stderr)
+            self.assertIn('skipping rollback', res.stderr)
+            # Existing owned file must remain completely untouched.
+            self.assertTrue(self.owned.is_file())
+            self.assertEqual(self.owned.read_text(), before)
+            self.assertTrue(lock.is_file())
+        finally:
+            lock.unlink(missing_ok=True)
+
+    def test_utf8_locale_rejects_non_ascii_maps_and_handles_duplicate_owned_keys(self):
+        # Configure a valid owned file first.
+        self.run_script()
+        self.assertTrue(self.owned.is_file())
+        before = self.owned.read_text()
+
+        # Under a UTF-8 locale, non-ASCII CLI --map args must exit 64 without deleting owned_file.
+        utf8_env = dict(self.env, LC_ALL='en_US.utf8', LANG='en_US.utf8')
+        for bad in ('jasondockery=ébad', 'éowner=jasondockery'):
+            with self.subTest(bad=bad):
+                self.run_script('--map', bad, status=64, env=utf8_env)
+                self.assertTrue(self.owned.is_file())
+                self.assertEqual(self.owned.read_text(), before)
+
+        # Non-ASCII entry in github-https-accounts.conf must warn and exit 0 (not abort apply with 64).
+        conf = self.root / 'config' / 'groundwork' / 'github-https-accounts.conf'
+        conf.write_text('éowner=jasondockery\n')
+        res = self.run_script(env=utf8_env)
+        self.assertIn('has invalid entries', res.stderr)
+        self.assertTrue(self.owned.is_file())
+        self.assertEqual(self.owned.read_text(), before)
+        conf.unlink()
+
+        # Hand-edited duplicate ghaccount.<owner> keys in github-https.gitconfig must deduplicate
+        # cleanly on no-arg reruns instead of aborting apply with exit 64.
+        self.owned.write_text(before + '\tjasondockery = jasondockery\n')
+        rerun = self.run_script(env=utf8_env)
+        self.assertEqual(rerun.returncode, 0, rerun.stderr)
+        self.assertEqual(self.owned.read_text().count('jasondockery = jasondockery'), 1)
 
     def test_doctor_when_skipped_hints_install_git_credential(self):
         res = self.run_script('--doctor', status=1)

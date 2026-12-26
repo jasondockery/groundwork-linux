@@ -6,7 +6,7 @@ Non-Omarchy Linux machines wire groundwork-core's owner-routed GitHub HTTPS cred
 
 When run with no `--map` flags (including from the apply hook), `install-git-credential.sh` resolves the owner map in this order:
 
-1. `~/.config/groundwork/github-https-accounts.conf` (one `OWNER=ACCOUNT` per line; blank lines and `#` comments ignored) if present — matching the shared `groundwork-mac` engine's per-machine accounts file.
+1. `~/.config/groundwork/github-https-accounts.conf` (one `OWNER=ACCOUNT` per line; blank lines, `#` comments, and whitespace around `=` ignored; later lines for the same owner override earlier ones; overlays `jasondockery=jasondockery`) if present — matching the shared `groundwork-mac` engine's per-machine accounts file.
 2. Existing `[ghaccount]` mappings in `~/.config/groundwork/github-https.gitconfig` if present, so hook reruns do not clobber custom `--map` selections.
 3. Default personal map: `jasondockery=jasondockery`.
 
