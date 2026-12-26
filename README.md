@@ -67,7 +67,7 @@ Non-Omarchy Linux machines (desktop, headless, and WSL) install [Rex](https://ww
 
 ## GitHub HTTPS credentials
 
-Non-Omarchy Linux machines (desktop, headless, and WSL) configure owner-routed GitHub HTTPS credentials through `install-git-credential.sh`, which delegates to groundwork-core (`core/git-credential/setup-github-https.sh`) with the default personal map `jasondockery=jasondockery`. If `gh` is missing or a mapped account is not logged in, that mapping is reported and skipped so existing pushes are never blocked and apply/update continues. No SSH-to-HTTPS `insteadOf` rewrites are written. Run `bash install-git-credential.sh --doctor` for read-only verification across `~/code` and `~/worktrees`. See [GitHub HTTPS credentials](docs/git-credential.md).
+Non-Omarchy Linux machines (desktop, headless, and WSL) configure owner-routed GitHub HTTPS credentials and the owner-routed `gh` CLI wrapper (`~/.local/bin/gh`) through `install-git-credential.sh`, which delegates to groundwork-core (`core/git-credential/setup-github-https.sh --install-gh-wrapper ~/.local/bin`) with the default personal map `jasondockery=jasondockery`. If `gh` is missing or a mapped account is not logged in, that mapping is reported and skipped so existing pushes are never blocked and apply/update continues; an existing non-Groundwork `~/.local/bin/gh` is never overwritten. No SSH-to-HTTPS `insteadOf` rewrites are written. Run `bash install-git-credential.sh --doctor` for read-only verification across `~/code` and `~/worktrees` and to confirm the Groundwork `gh` wrapper is first on `PATH`. See [GitHub HTTPS credentials](docs/git-credential.md).
 
 ## History purges (opt-in)
 

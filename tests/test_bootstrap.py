@@ -122,6 +122,7 @@ class BootstrapTests(unittest.TestCase):
             ('setup-github-https.sh', True),
             ('check-github-https.sh', True),
             ('owner-credential-helper.sh', True),
+            ('gh-owner-wrapper.sh', True),
             ('github-https-lib.sh', False),
         ):
             staged = git_cred_dir / name
@@ -217,6 +218,27 @@ class BootstrapTests(unittest.TestCase):
                                 check=True, capture_output=True, text=True)
         self.assertEqual(status.stdout, '', status.stdout)
         self.assertEqual(exclude.read_text().count(marker), 1)
+
+    @unittest.skipIf(Path('/usr/share/omarchy').exists(), 'positive wrapper boundary requires a non-Omarchy host; covered in CI')
+    def test_checkout_core_helper_runs_before_apply_when_present(self):
+        engine = self.root / 'engine'
+        checkout_core = engine / 'home' / 'dot_local' / 'share' / 'groundwork' / 'lib' / 'checkout-core.sh'
+        checkout_core.parent.mkdir(parents=True)
+        marker_file = self.root / 'core-checked-out'
+        checkout_core.write_text(
+            f'#!/usr/bin/env bash\n'
+            f'printf "%s\\n" "$1" > "{marker_file}"\n'
+            f'test ! -e "{self.root / "applied"}"\n'
+        )
+        checkout_core.chmod(0o755)
+
+        self.run_wrapper('--prepare-only')
+        self.assertFalse(marker_file.exists())
+
+        self.run_wrapper()
+        self.assertTrue(marker_file.exists())
+        self.assertEqual(marker_file.read_text().strip(), str(engine))
+        self.assertEqual((self.root / 'applied').read_text(), 'applied')
 
     @unittest.skipIf(Path('/usr/share/omarchy').exists(), 'positive wrapper boundary requires a non-Omarchy host; covered in CI')
     def test_sentinel_config_dirs_stay_empty(self):

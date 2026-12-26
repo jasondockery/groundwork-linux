@@ -33,8 +33,11 @@ run_helper "$freetube" "FreeTube" "$@" || freetube_status=$?
 run_helper "$easyeffects" "EasyEffects" "$@" || easyeffects_status=$?
 run_helper "$brave" "Brave" "$@" || brave_status=$?
 run_helper "$rex" "Rex" "$@" || rex_status=$?
-# If the shared groundwork-mac engine ships its own run_after_25 GitHub HTTPS
-# credential hook, let it own setup so two hooks do not overwrite each other.
+# Defer to the shared groundwork-mac engine's run_after_25 hook only when its
+# core/git-credential/gh-owner-wrapper.sh is checked out AND the engine
+# installer actually passes --install-gh-wrapper. Otherwise run the local
+# install-git-credential.sh (which is idempotent) so ~/.local/bin/gh is still
+# installed when the engine is on core v0.15.0 or its core submodule is absent.
 if [[ -n "${CHEZMOI_SOURCE_DIR:-}" ]]; then
   engine_home="${CHEZMOI_SOURCE_DIR}"
 elif [[ "${BASH_SOURCE[0]}" == */* ]]; then
@@ -42,8 +45,33 @@ elif [[ "${BASH_SOURCE[0]}" == */* ]]; then
 else
   engine_home="."
 fi
-if [[ -e "${engine_home}/run_after_25-github-https-credentials.sh.tmpl" \
-   || -e "${engine_home}/run_after_25-github-https-credentials.sh" ]]; then
+if [[ -n "${CHEZMOI_WORKING_TREE:-}" ]]; then
+  engine_root="${CHEZMOI_WORKING_TREE}"
+else
+  engine_root="$(cd "${engine_home}/.." 2>/dev/null && pwd || true)"
+fi
+
+engine_owns_gh_wrapper() {
+  local hook_file=""
+  local installer="${engine_home}/dot_local/share/groundwork/lib/github-https-install.sh"
+  if [[ -e "${engine_home}/run_after_25-github-https-credentials.sh.tmpl" ]]; then
+    hook_file="${engine_home}/run_after_25-github-https-credentials.sh.tmpl"
+  elif [[ -e "${engine_home}/run_after_25-github-https-credentials.sh" ]]; then
+    hook_file="${engine_home}/run_after_25-github-https-credentials.sh"
+  else
+    return 1
+  fi
+  [[ -n "$engine_root" && -f "${engine_root}/core/git-credential/gh-owner-wrapper.sh" ]] || return 1
+  if grep -qF -- '--install-gh-wrapper' "$hook_file" 2>/dev/null; then
+    return 0
+  fi
+  if [[ -f "$installer" ]] && grep -qF -- '--install-gh-wrapper' "$installer" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+if engine_owns_gh_wrapper; then
   echo "Groundwork: skipping local GitHub HTTPS credential hook because the shared engine owns run_after_25-github-https-credentials."
 else
   run_helper "$git_credential" "GitHub HTTPS credentials" "$@" || git_credential_status=$?
