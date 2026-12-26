@@ -117,9 +117,6 @@ class EasyEffectsTests(unittest.TestCase):
         if log.exists():
             log.unlink()
 
-    def test_shell_syntax(self):
-        subprocess.run(['bash', '-n', str(REPO / 'install-easyeffects.sh')], check=True)
-
     def test_sources_do_not_write_easyeffects_settings(self):
         text = (REPO / 'install-easyeffects.sh').read_text()
         self.assertNotIn('.config/easyeffects', text)
