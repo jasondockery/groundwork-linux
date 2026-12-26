@@ -1,15 +1,25 @@
 # Agents
 
-This repo owns the non-Omarchy Linux entry point and OS-specific guidance. The shared provisioning implementation currently lives in `groundwork-mac`; change its managed files there instead of copying them here. Never apply this environment to Omarchy.
+Universal engineering invariants live in `.compass/COMPASS.md`, with on-demand procedures in `skills/`. Verify the Compass projection with `node .compass/check-compass.mjs`.
 
-Non-Omarchy Linux desktops install Brave from this repository. The browser choice, policy overrides, and extension offer come from the `core` submodule, groundwork-core, `browser/brave.json`. Render that file. Do not keep a second copy. Brave becomes the default browser once, automatically, after a throwaway-profile launch check passes, only when the current default is unset or the distribution's stock browser (groundwork-core docs/browser.md, "Setting the default"). Any other default only gets the offer, a saved decline and `brave-default-set` are respected, and no desktop session defers. Keep that behaviour; do not return to offer-only.
+## Ownership and Boundaries
 
-Engineering work follows Compass: start at `.compass/COMPASS.md`, with terms in `.compass/TERMINOLOGY.md`. Load `skills/reviewable-agent-workspaces/SKILL.md` before implementation or worktree changes, `skills/concurrent-agent-runtimes/SKILL.md` before starting or inspecting concurrent processes, and `skills/repeatable-agent-execution/SKILL.md` before the first edit in a checkout and before final proof. Selected skills, loaded from `skills/` when a task touches their area: `acceptance-evidence`, `accessible-product-development`, `agent-orchestration`, `ai-backend-change`, `ci-workflow-change`, `dependency-change`, `developer-tool-change`, `field-failure-backpressure`, `github-delivery-workflow`, `inclusive-content-design`, `inclusive-product-foundation`, `independent-code-review`, `internationalization-first`, `performance-sensitive-change`, `privacy-by-design`, `repo-contribution-etiquette`, `secure-by-design`, `shell-script-change`, `terminal-program-ux`, `testing-strategy`, `toolchain-authority`. GitHub writes follow `repo-contribution-etiquette` (act as the account that owns the repository).
+- This repo owns the non-Omarchy Linux entry point and OS-specific guidance. **Never apply this environment to Omarchy.**
+- The shared provisioning engine lives in `groundwork-mac`; change managed files there instead of copying them here.
+- Shared operational docs and tailnet policy live in [groundwork-core](https://github.com/jasondockery/groundwork-core) (`core/` submodule). Keep original `groundwork` unchanged for curriculum and historical context.
+- The commit identity guard belongs to `groundwork-mac` (`run_after_24-commit-identity-guard.sh.tmpl`). Do not add an installer here; two installers fight over the dispatcher and guard symlink. Docs: `docs/commit-identity.md`.
 
-Use [groundwork-core](https://github.com/jasondockery/groundwork-core) for shared operational docs and tailnet policy. Keep original `groundwork` unchanged and available for curriculum and historical context.
+## Desktop and Migration Invariants
 
-Omarchy's keybindings and conventions are the target where they fit. T3 Code Nightly and Herdr must stay available through the shared engine, with local provider authentication. Do not restore old Groundwork shortcuts merely because they appear in historical docs.
+- **Brave browser:** Install from this repo using `core/browser/brave.json` as the single source of truth for browser choice, policy overrides, and extension offers (render that file; do not keep a second copy). Brave becomes the default browser once, automatically, after a throwaway-profile launch check passes, only when the current default is unset or the distro's stock browser (`core/docs/browser.md`, "Setting the default"). Any other default only gets the offer; saved decline and `brave-default-set` are respected; no desktop session defers. Do not return to offer-only.
+- **Conventions and tools:** Follow Omarchy keybindings and conventions where they fit. Keep T3 Code Nightly and Herdr available through the shared engine with local provider authentication. Do not restore old Groundwork shortcuts from historical docs.
+- **CLI and migration safety:** Parse arguments before side effects (`--help` and invalid input must not mutate anything). Preserve local configuration, SSH credentials, Git identities, and old checkouts during migration.
 
-Parse arguments before side effects. Help and invalid input must not mutate anything. Preserve local configuration, SSH credentials, Git identities, and old checkouts during migration. Run Bash syntax and isolated wrapper tests for changes; never claim native desktop, package, or cross-machine acceptance from fixtures. The blocking CI tier (`CI` / `wrapper`) has a 5-minute wall-clock budget; if it approaches or exceeds budget, shard by measured duration, select affected tests, or slim the suite under `skills/testing-strategy/SKILL.md` §8 rather than raising the budget or job timeout.
+## Verification and CI Budget
 
-The commit identity guard belongs to the `groundwork-mac` engine (`run_after_24-commit-identity-guard.sh.tmpl`). Do not add an installer here; two installers fight over the dispatcher and the guard symlink. Documentation lives in `docs/commit-identity.md`.
+- Run locally:
+  - `bash -n bootstrap.sh install-*.sh engine-hooks/run_after_33-groundwork-linux-desktop-apps.sh`
+  - `python3 -B -m unittest discover -s tests -v`
+  - `node .compass/check-compass.mjs`
+- Never claim native desktop, package, or cross-machine acceptance from fixtures.
+- The blocking CI tier (`CI` / `wrapper`) has a 5-minute wall-clock budget; if it approaches or exceeds budget, shard by measured duration, select affected tests, or slim the suite (see `skills/verification/SKILL.md`) rather than raising the budget or job timeout.
