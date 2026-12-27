@@ -339,8 +339,9 @@ remove_stale_owned_file() {
   fi
 }
 
-# Use core's own gh lookup order (GROUNDWORK_GH, groundwork.ghPath, mise shim, PATH).
-gh_bin="$(bash "${git_cred_dir}/owner-credential-helper.sh" gh-path 2>/dev/null || true)"
+# Use core's own gh lookup order (GROUNDWORK_GH, groundwork.ghPath, mise shim,
+# trusted system locations, then absolute PATH entries strictly after wrapper_dir).
+gh_bin="$(bash "${git_cred_dir}/owner-credential-helper.sh" gh-path --after-dir "$wrapper_dir" 2>/dev/null || true)"
 if [[ -z "$gh_bin" ]]; then
   echo "Groundwork: gh is not installed; skipping GitHub HTTPS credential routing. Install gh and sign in (gh auth login --hostname github.com --git-protocol https), then rerun setup or update-all." >&2
   remove_stale_owned_file "gh is not installed"
@@ -354,7 +355,7 @@ declare -a active_maps=()
 for m in "${maps[@]}"; do
   owner="${m%%=*}"
   account="${m#*=}"
-  token="$(GH_PROMPT_DISABLED=1 "$gh_bin" auth token -h github.com -u "$account" </dev/null 2>/dev/null || true)"
+  token="$(GROUNDWORK_GH_WRAPPER_SEEN=1 GH_PROMPT_DISABLED=1 "$gh_bin" auth token -h github.com -u "$account" </dev/null 2>/dev/null || true)"
   if [[ -n "$token" && "$token" != *[[:space:]]* ]]; then
     active_maps+=("$m")
   else
