@@ -98,6 +98,9 @@ class GitCredentialWrapperTests(unittest.TestCase):
             'NO_PROXY': '',
             'GIT_TERMINAL_PROMPT': '0',
             'GROUNDWORK_OMARCHY_DIR': str(self.root / 'not-omarchy'),
+            # Isolate from host /usr/bin/gh and /opt/homebrew/bin/gh while
+            # letting self.gh stand in for the trusted system gh binary.
+            'GROUNDWORK_GH_TRUSTED_PATHS': str(self.gh),
             'FAKE_GH_STATE': str(self.root),
             'FAKE_GH_ACCOUNTS': 'jasondockery',
         }
@@ -634,6 +637,29 @@ class GitCredentialWrapperTests(unittest.TestCase):
         self.assertTrue(self.owned.is_file())
         self.assertTrue(self.wrapper.is_file())
         doctor = self.run_script('--doctor', script=staged_script)
+        self.assertIn('ok: jasondockery uses jasondockery', doctor.stdout)
+        self.assertIn(f'ok: Groundwork gh wrapper is first on PATH ({self.wrapper})', doctor.stdout)
+
+    def test_fresh_install_finds_gh_after_wrapper_dir_without_trusted_paths(self):
+        # With GROUNDWORK_GH_TRUSTED_PATHS empty and no wrapper installed yet,
+        # install-git-credential.sh must pass --after-dir "$wrapper_dir" so
+        # core's forward-only PATH scan finds gh after ~/.local/bin.
+        env = dict(self.env, GROUNDWORK_GH_TRUSTED_PATHS='')
+        setup = self.run_script(env=env)
+        self.assertTrue(self.owned.is_file(), setup.stdout + setup.stderr)
+        self.assertTrue(self.wrapper.is_file(), setup.stdout + setup.stderr)
+        self.assertIn(f'!{self.gh} auth git-credential', self.owned.read_text())
+
+        filled = self.git(
+            'credential', 'fill',
+            env=env,
+            input_text='protocol=https\nhost=github.com\npath=jasondockery/groundwork-linux.git\n\n',
+        )
+        self.assertEqual(filled.returncode, 0, filled.stderr)
+        self.assertIn('username=jasondockery', filled.stdout)
+        self.assertIn('password=tok-jasondockery', filled.stdout)
+
+        doctor = self.run_script('--doctor', env=env)
         self.assertIn('ok: jasondockery uses jasondockery', doctor.stdout)
         self.assertIn(f'ok: Groundwork gh wrapper is first on PATH ({self.wrapper})', doctor.stdout)
 
