@@ -94,8 +94,10 @@ class BootstrapTests(unittest.TestCase):
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-easyeffects.sh').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-rex.sh').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-git-credential.sh').exists())
+        self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-commit-guard.sh').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'brave.json').exists())
         self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'git-credential').exists())
+        self.assertFalse((self.root / '.local' / 'lib' / 'groundwork-linux' / 'commit-guard').exists())
         self.assertFalse(self.hook_path().exists())
         result = self.run_wrapper()
         self.assertIn('Registered the Linux desktop apply hook', result.stdout)
@@ -106,8 +108,10 @@ class BootstrapTests(unittest.TestCase):
         easyeffects_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-easyeffects.sh'
         rex_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-rex.sh'
         git_cred_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-git-credential.sh'
+        commit_guard_helper = self.root / '.local' / 'lib' / 'groundwork-linux' / 'install-commit-guard.sh'
         brave_spec = self.root / '.local' / 'lib' / 'groundwork-linux' / 'brave.json'
         git_cred_dir = self.root / '.local' / 'lib' / 'groundwork-linux' / 'git-credential'
+        commit_guard_dir = self.root / '.local' / 'lib' / 'groundwork-linux' / 'commit-guard'
         self.assertEqual(brave_helper.read_text(), (REPO / 'install-brave.sh').read_text())
         self.assertTrue(os.access(brave_helper, os.X_OK))
         self.assertEqual(easyeffects_helper.read_text(), (REPO / 'install-easyeffects.sh').read_text())
@@ -116,6 +120,8 @@ class BootstrapTests(unittest.TestCase):
         self.assertTrue(os.access(rex_helper, os.X_OK))
         self.assertEqual(git_cred_helper.read_text(), (REPO / 'install-git-credential.sh').read_text())
         self.assertTrue(os.access(git_cred_helper, os.X_OK))
+        self.assertEqual(commit_guard_helper.read_text(), (REPO / 'install-commit-guard.sh').read_text())
+        self.assertTrue(os.access(commit_guard_helper, os.X_OK))
         self.assertEqual(brave_spec.read_text(), (REPO / 'core' / 'browser' / 'brave.json').read_text())
         self.assertFalse(os.access(brave_spec, os.X_OK))
         for name, executable in (
@@ -127,6 +133,14 @@ class BootstrapTests(unittest.TestCase):
         ):
             staged = git_cred_dir / name
             self.assertEqual(staged.read_text(), (REPO / 'core' / 'git-credential' / name).read_text())
+            self.assertEqual(os.access(staged, os.X_OK), executable)
+        for name, executable in (
+            ('install-commit-guard.sh', True),
+            ('commit-identity-guard.sh', True),
+            ('owner-remote-patterns', False),
+        ):
+            staged = commit_guard_dir / name
+            self.assertEqual(staged.read_text(), (REPO / 'core' / 'commit-guard' / name).read_text())
             self.assertEqual(os.access(staged, os.X_OK), executable)
         self.assertEqual(self.hook_path().read_text(),
                          (REPO / 'engine-hooks/run_after_33-groundwork-linux-desktop-apps.sh').read_text())

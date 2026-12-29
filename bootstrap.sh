@@ -6,7 +6,7 @@ ENGINE_DESKTOP_HOOK=home/run_after_33-groundwork-linux-desktop-apps.sh
 usage() {
   echo "Usage: $0 [--prepare-only] [--with-git-filter-repo]"
   echo "Prepare the shared Groundwork engine, then run its Linux setup."
-  echo "Setup registers an apply hook for FreeTube, EasyEffects, Brave, Rex, and GitHub HTTPS credentials."
+  echo "Setup registers an apply hook for FreeTube, EasyEffects, Brave, Rex, GitHub HTTPS credentials, and the commit identity guard."
   echo "--prepare-only clones the engine and prints preview steps without applying it."
   echo "--with-git-filter-repo installs git-filter-repo for your user with pipx, never with root. It is off by default."
   echo "See docs/git-filter-repo.md."
@@ -24,8 +24,8 @@ ignore_engine_desktop_hook() {
 }
 
 install_linux_desktop_apps() {
-  local script_dir helper easyeffects_helper brave_helper rex_helper git_cred_helper
-  local spec_src spec_dest git_cred_src git_cred_dest hook_src hook_dest lib f
+  local script_dir helper easyeffects_helper brave_helper rex_helper git_cred_helper commit_guard_helper
+  local spec_src spec_dest git_cred_src git_cred_dest commit_guard_src commit_guard_dest hook_src hook_dest lib f
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   lib="${HOME}/.local/lib/groundwork-linux"
   mkdir -p "$lib"
@@ -34,10 +34,13 @@ install_linux_desktop_apps() {
   brave_helper="${lib}/install-brave.sh"
   rex_helper="${lib}/install-rex.sh"
   git_cred_helper="${lib}/install-git-credential.sh"
+  commit_guard_helper="${lib}/install-commit-guard.sh"
   spec_src="${script_dir}/core/browser/brave.json"
   spec_dest="${lib}/brave.json"
   git_cred_src="${script_dir}/core/git-credential"
   git_cred_dest="${lib}/git-credential"
+  commit_guard_src="${script_dir}/core/commit-guard"
+  commit_guard_dest="${lib}/commit-guard"
   if [[ ! -f "$spec_src" ]]; then
     echo "The core submodule is missing browser/brave.json. Run git submodule update --init core, then rerun this entry point." >&2
     exit 1
@@ -48,22 +51,34 @@ install_linux_desktop_apps() {
       exit 1
     fi
   done
+  for f in install-commit-guard.sh commit-identity-guard.sh owner-remote-patterns; do
+    if [[ ! -f "${commit_guard_src}/${f}" ]]; then
+      echo "The core submodule is missing commit-guard/${f}. Run git submodule update --init core, then rerun this entry point." >&2
+      exit 1
+    fi
+  done
   cp "${script_dir}/install-desktop-apps.sh" "$helper"
   cp "${script_dir}/install-easyeffects.sh" "$easyeffects_helper"
   cp "${script_dir}/install-brave.sh" "$brave_helper"
   cp "${script_dir}/install-rex.sh" "$rex_helper"
   cp "${script_dir}/install-git-credential.sh" "$git_cred_helper"
+  cp "${script_dir}/install-commit-guard.sh" "$commit_guard_helper"
   cp "$spec_src" "$spec_dest"
-  mkdir -p "$git_cred_dest"
+  mkdir -p "$git_cred_dest" "$commit_guard_dest"
   for f in setup-github-https.sh check-github-https.sh owner-credential-helper.sh gh-owner-wrapper.sh github-https-lib.sh; do
     cp "${git_cred_src}/${f}" "${git_cred_dest}/${f}"
   done
-  chmod 755 "$helper" "$easyeffects_helper" "$brave_helper" "$rex_helper" "$git_cred_helper" \
+  for f in install-commit-guard.sh commit-identity-guard.sh owner-remote-patterns; do
+    cp "${commit_guard_src}/${f}" "${commit_guard_dest}/${f}"
+  done
+  chmod 755 "$helper" "$easyeffects_helper" "$brave_helper" "$rex_helper" "$git_cred_helper" "$commit_guard_helper" \
     "${git_cred_dest}/setup-github-https.sh" \
     "${git_cred_dest}/check-github-https.sh" \
     "${git_cred_dest}/owner-credential-helper.sh" \
-    "${git_cred_dest}/gh-owner-wrapper.sh"
-  chmod 644 "$spec_dest" "${git_cred_dest}/github-https-lib.sh"
+    "${git_cred_dest}/gh-owner-wrapper.sh" \
+    "${commit_guard_dest}/install-commit-guard.sh" \
+    "${commit_guard_dest}/commit-identity-guard.sh"
+  chmod 644 "$spec_dest" "${git_cred_dest}/github-https-lib.sh" "${commit_guard_dest}/owner-remote-patterns"
   hook_src="${script_dir}/engine-hooks/run_after_33-groundwork-linux-desktop-apps.sh"
   hook_dest="${engine_dir}/${ENGINE_DESKTOP_HOOK}"
   mkdir -p "$(dirname "$hook_dest")"

@@ -7,7 +7,7 @@ Universal engineering invariants live in `.compass/COMPASS.md`, with on-demand p
 - This repo owns the non-Omarchy Linux entry point and OS-specific guidance. **Never apply this environment to Omarchy.**
 - The shared provisioning engine lives in `groundwork-mac`; change managed files there instead of copying them here.
 - Shared operational docs and tailnet policy live in [groundwork-core](https://github.com/jasondockery/groundwork-core) (`core/` submodule). Keep original `groundwork` unchanged for curriculum and historical context.
-- The commit identity guard belongs to `groundwork-mac` (`run_after_24-commit-identity-guard.sh.tmpl`). Do not add an installer here; two installers fight over the dispatcher and guard symlink. Docs: `docs/commit-identity.md`.
+- Commit identity guard: `install-commit-guard.sh` delegates to `core/commit-guard/install-commit-guard.sh` (never duplicate hook dispatch or `includeIf` logic), and `run_after_33` defers when `groundwork-mac` owns `run_after_24-commit-identity-guard`. Docs: `docs/commit-identity.md`.
 
 ## Desktop and Migration Invariants
 
