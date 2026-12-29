@@ -512,15 +512,15 @@ class GitCredentialWrapperTests(unittest.TestCase):
         self.assertFalse(self.wrapper.exists())
 
     def test_gh_wrapper_routes_by_owner_and_preserves_auth_and_env_tokens(self):
-        self.env['FAKE_GH_ACCOUNTS'] = 'jasondockery jdocker8'
+        self.env['FAKE_GH_ACCOUNTS'] = 'jasondockery work-acct'
         self.run_script(
             '--map', 'jasondockery=jasondockery',
-            '--map', 'sworps=jdocker8',
-            '--map', 'jdocker8=jdocker8',
+            '--map', 'work-org=work-acct',
+            '--map', 'work-acct=work-acct',
         )
-        sworps_repo = self.root / 'code' / 'sworps-app'
-        self.git('init', '-q', str(sworps_repo))
-        self.git('-C', str(sworps_repo), 'remote', 'add', 'origin', 'https://github.com/sworps/app.git')
+        work_repo = self.root / 'code' / 'work-org-app'
+        self.git('init', '-q', str(work_repo))
+        self.git('-C', str(work_repo), 'remote', 'add', 'origin', 'https://github.com/work-org/app.git')
 
         unmapped_repo = self.root / 'code' / 'unmapped-repo'
         self.git('init', '-q', str(unmapped_repo))
@@ -529,7 +529,7 @@ class GitCredentialWrapperTests(unittest.TestCase):
         local_repo = self.root / 'code' / 'no-github-remote'
         self.git('init', '-q', str(local_repo))
 
-        def run_gh(*args, cwd=sworps_repo, extra_env=None):
+        def run_gh(*args, cwd=work_repo, extra_env=None):
             env = dict(self.env)
             if extra_env:
                 env.update(extra_env)
@@ -545,7 +545,7 @@ class GitCredentialWrapperTests(unittest.TestCase):
         # Repo-scoped gh command routes by origin owner.
         by_origin = run_gh('pr', 'view')
         self.assertEqual(by_origin.returncode, 0, by_origin.stderr)
-        self.assertEqual(by_origin.stdout.strip(), 'GH_TOKEN=tok-jdocker8|GITHUB_TOKEN=')
+        self.assertEqual(by_origin.stdout.strip(), 'GH_TOKEN=tok-work-acct|GITHUB_TOKEN=')
 
         # Explicit -R overrides origin owner.
         by_flag = run_gh('pr', 'view', '-R', 'jasondockery/groundwork-linux')
@@ -568,7 +568,7 @@ class GitCredentialWrapperTests(unittest.TestCase):
 
         # Doctor checks each repo against its own owner and skips unmapped / non-GitHub repos.
         doctor = self.run_script('--doctor')
-        self.assertIn(f'ok: sworps uses jdocker8 ({sworps_repo})', doctor.stdout)
+        self.assertIn(f'ok: work-org uses work-acct ({work_repo})', doctor.stdout)
         self.assertIn(f'ok: unmapped GitHub owner other-org (skipped) ({unmapped_repo})', doctor.stdout)
         self.assertIn(f'ok: no GitHub remote (skipped) ({local_repo})', doctor.stdout)
 

@@ -2,7 +2,7 @@
 # Local apply hook installed by groundwork-linux bootstrap.sh.
 # chezmoi apply runs it, which is how update-all and groundwork-update
 # install FreeTube, EasyEffects, Brave (Brave becomes the default once), Rex,
-# and owner-routed GitHub HTTPS credentials.
+# owner-routed GitHub HTTPS credentials, and the commit identity guard.
 # Each helper owns its skip rules.
 # bash 4.0+ (Linux).
 set -euo pipefail
@@ -24,11 +24,13 @@ easyeffects="${GROUNDWORK_LINUX_EASYEFFECTS:-$HOME/.local/lib/groundwork-linux/i
 brave="${GROUNDWORK_LINUX_BRAVE:-$HOME/.local/lib/groundwork-linux/install-brave.sh}"
 rex="${GROUNDWORK_LINUX_REX:-$HOME/.local/lib/groundwork-linux/install-rex.sh}"
 git_credential="${GROUNDWORK_LINUX_GIT_CREDENTIAL:-$HOME/.local/lib/groundwork-linux/install-git-credential.sh}"
+commit_guard="${GROUNDWORK_LINUX_COMMIT_GUARD:-$HOME/.local/lib/groundwork-linux/install-commit-guard.sh}"
 freetube_status=0
 easyeffects_status=0
 brave_status=0
 rex_status=0
 git_credential_status=0
+commit_guard_status=0
 run_helper "$freetube" "FreeTube" "$@" || freetube_status=$?
 run_helper "$easyeffects" "EasyEffects" "$@" || easyeffects_status=$?
 run_helper "$brave" "Brave" "$@" || brave_status=$?
@@ -71,10 +73,52 @@ engine_owns_gh_wrapper() {
   return 1
 }
 
+engine_owns_commit_guard() {
+  local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/groundwork"
+  local hook_file=""
+  local hooks_path=""
+  if [[ -n "$engine_root" && -f "${engine_root}/core/commit-guard/commit-identity-guard.sh" ]]; then
+    for hook_file in \
+      "${engine_home}"/run_after_24-commit-identity-guard* \
+      "${engine_root}"/home/run_after_24-commit-identity-guard*; do
+      if [[ -f "$hook_file" ]] \
+        && grep -qE -- 'commit-identity-install\.sh|commit-identity-guard\.sh|install-commit-guard\.sh' "$hook_file" 2>/dev/null; then
+        return 0
+      fi
+    done
+  fi
+  if [[ -f "${config_dir}/commit-guard.gitconfig" ]]; then
+    if command -v git >/dev/null 2>&1; then
+      hooks_path="$(git config --file "${config_dir}/commit-guard.gitconfig" --get core.hooksPath 2>/dev/null || true)"
+    fi
+    if [[ -z "$hooks_path" ]]; then
+      hooks_path="$(awk '/^[[:space:]]*hooksPath[[:space:]]*=/ { sub(/^[[:space:]]*hooksPath[[:space:]]*=[[:space:]]*/, ""); print; exit }' "${config_dir}/commit-guard.gitconfig" 2>/dev/null || true)"
+    fi
+    hooks_path="${hooks_path%/}"
+    # shellcheck disable=SC2088
+    case "$hooks_path" in
+      "${config_dir}/git-hooks" | "~/.config/groundwork/git-hooks" | "${HOME}/.config/groundwork/git-hooks" | */groundwork/git-hooks)
+        return 0
+        ;;
+    esac
+  fi
+  if [[ ! -e "${config_dir}/hooks/dispatch" ]] \
+    && { [[ -e "${config_dir}/git-hooks/pre-commit" || -L "${config_dir}/git-hooks/pre-commit" ]] \
+      || [[ -e "${config_dir}/git-hooks/commit-identity-guard.sh" || -L "${config_dir}/git-hooks/commit-identity-guard.sh" ]]; }; then
+    return 0
+  fi
+  return 1
+}
+
 if engine_owns_gh_wrapper; then
   echo "Groundwork: skipping local GitHub HTTPS credential hook because the shared engine owns run_after_25-github-https-credentials."
 else
   run_helper "$git_credential" "GitHub HTTPS credentials" "$@" || git_credential_status=$?
+fi
+if engine_owns_commit_guard; then
+  echo "Groundwork: skipping local commit-identity guard hook because the shared engine owns run_after_24-commit-identity-guard."
+else
+  run_helper "$commit_guard" "commit-identity guard" "$@" || commit_guard_status=$?
 fi
 if [[ "$freetube_status" -ne 0 ]]; then
   exit "$freetube_status"
@@ -88,4 +132,7 @@ fi
 if [[ "$rex_status" -ne 0 ]]; then
   exit "$rex_status"
 fi
-exit "$git_credential_status"
+if [[ "$git_credential_status" -ne 0 ]]; then
+  exit "$git_credential_status"
+fi
+exit "$commit_guard_status"

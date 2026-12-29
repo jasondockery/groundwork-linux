@@ -6,11 +6,11 @@ The existing shared provisioning implementation currently lives in `groundwork-m
 
 ## Setup
 
-Clone this repo over HTTPS into a new directory; keep an old Groundwork checkout in place. Install Git and chezmoi through their supported OS sources first. Run `git submodule update --init core` so setup can read the Brave spec and GitHub HTTPS credential scripts in groundwork-core. A Linux desktop also needs Flatpak from the distribution (Ubuntu/Debian: `sudo apt install flatpak`) so setup can install FreeTube and EasyEffects, and administrator permission when you choose to install Brave. Headless and WSL targets skip those apps. EasyEffects also skips a machine without PipeWire. Read `bootstrap.sh`, then run `bash bootstrap.sh` on Linux. For an existing installation, use [migration](docs/migration.md) instead so you can preview the new source before applying it.
+Clone this repo over HTTPS into a new directory; keep an old Groundwork checkout in place. Install Git and chezmoi through their supported OS sources first. Run `git submodule update --init core` so setup can read the Brave spec, GitHub HTTPS credential scripts, and commit identity guard installer in groundwork-core. A Linux desktop also needs Flatpak from the distribution (Ubuntu/Debian: `sudo apt install flatpak`) so setup can install FreeTube and EasyEffects, and administrator permission when you choose to install Brave. Headless and WSL targets skip those apps. EasyEffects also skips a machine without PipeWire. Read `bootstrap.sh`, then run `bash bootstrap.sh` on Linux. For an existing installation, use [migration](docs/migration.md) instead so you can preview the new source before applying it.
 
 `GROUNDWORK_ENGINE_DIR` selects the shared engine checkout, defaulting to `~/code/groundwork-mac`. `GROUNDWORK_REPO_URL` selects its Git URL, defaulting to `https://github.com/jasondockery/groundwork-mac.git`. Public HTTPS access needs no GitHub login. If your existing engine uses SSH, set this variable to that exact origin URL before running the wrapper; its remote is preserved. Existing engine checkouts must match that URL and be clean. The engine's own platform checks and installation requirements remain authoritative; this wrapper does not broaden supported architectures or desktop promises.
 
-The commit identity guard is installed by the shared engine's apply, not by this repository. See [commit identity guard](docs/commit-identity.md).
+The commit identity guard delegates to groundwork-core (`core/commit-guard/install-commit-guard.sh`) through `install-commit-guard.sh`, deferring to the shared engine when `groundwork-mac` owns `run_after_24-commit-identity-guard`. See [commit identity guard](docs/commit-identity.md).
 
 Read [Tailscale setup](docs/tailscale.md), choose the terminal multiplexer with `groundwork-configure`, and use its live prefix help. The target is Omarchy's `Ctrl+Space`, Alt+Enter splits, Ctrl+Alt+arrow pane focus, and matching tab/session actions. Existing selections and local overrides remain yours; choosing Both keeps tmux available alongside Herdr for tmux lessons.
 
@@ -68,6 +68,10 @@ Non-Omarchy Linux machines (desktop, headless, and WSL) install [Rex](https://ww
 ## GitHub HTTPS credentials
 
 Non-Omarchy Linux machines (desktop, headless, and WSL) configure owner-routed GitHub HTTPS credentials and the owner-routed `gh` CLI wrapper (`~/.local/bin/gh`) through `install-git-credential.sh`, which delegates to groundwork-core (`core/git-credential/setup-github-https.sh --install-gh-wrapper ~/.local/bin`) with the default personal map `jasondockery=jasondockery`. If `gh` is missing or a mapped account is not logged in, that mapping is reported and skipped so existing pushes are never blocked and apply/update continues; an existing non-Groundwork `~/.local/bin/gh` is never overwritten. No SSH-to-HTTPS `insteadOf` rewrites are written. Run `bash install-git-credential.sh --doctor` for read-only verification across `~/code` and `~/worktrees` and to confirm the Groundwork `gh` wrapper is first on `PATH`. See [GitHub HTTPS credentials](docs/git-credential.md).
+
+## Commit identity guard
+
+Non-Omarchy Linux machines (desktop, headless, and WSL) configure and verify the commit identity guard through `install-commit-guard.sh`, which delegates to groundwork-core (`core/commit-guard/install-commit-guard.sh`). It supports `--owner`, `--accounts-file` / `--account`, `--user-email`, `--user-name`, `--claude-attribution` / `--no-claude-attribution`, and read-only `--doctor` (`--check` / `--verify`). During non-interactive `bootstrap.sh` applies, it soft-skips cleanly if no owner or accounts are configured yet (or defers when the shared `groundwork-mac` engine owns `run_after_24-commit-identity-guard`). See [commit identity guard](docs/commit-identity.md).
 
 ## History purges (opt-in)
 
